@@ -7,6 +7,7 @@ import org.example.fittrack.model.User;
 import org.example.fittrack.repository.TrainerAvailabilityRepository;
 import org.example.fittrack.repository.UserRepository;
 
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,14 +30,36 @@ public class TrainerAvailabilityService {
         this.userRepository = userRepository;
     }
 
-    // Add a trainer's availability period
+    // ADD TRAINER AVAILABILITY
     @Transactional
     public TrainerAvailability addAvailability(
             Long trainerId,
             DayOfWeek dayOfWeek,
             LocalTime startTime,
-            LocalTime endTime) {
+            LocalTime endTime,
+            String currentUserEmail) {
 
+        // Find authenticated user
+        User currentUser = userRepository
+                .findByEmailIgnoreCase(currentUserEmail)
+                .orElseThrow(() ->
+                        new AccessDeniedException(
+                                "Authenticated user not found")
+                );
+
+        // Check ownership
+        boolean isAdmin = currentUser.getRole() == Role.ADMIN;
+
+        boolean isOwnSchedule =
+                currentUser.getRole() == Role.TRAINER
+                        && currentUser.getId().equals(trainerId);
+
+        if (!isAdmin && !isOwnSchedule) {
+            throw new AccessDeniedException(
+                    "You cannot modify this trainer's availability");
+        }
+
+        // Validate required fields
         if (trainerId == null || dayOfWeek == null
                 || startTime == null || endTime == null) {
 
@@ -44,21 +67,26 @@ public class TrainerAvailabilityService {
                     "All availability fields are required");
         }
 
+        // Validate time range
         if (!startTime.isBefore(endTime)) {
             throw new IllegalArgumentException(
                     "End time must be after start time");
         }
 
+        // Find trainer
         User trainer = userRepository.findById(trainerId)
                 .orElseThrow(() ->
                         new IllegalArgumentException(
-                                "Trainer not found"));
+                                "Trainer not found")
+                );
 
+        // Validate trainer role
         if (trainer.getRole() != Role.TRAINER) {
             throw new IllegalArgumentException(
                     "User must have TRAINER role");
         }
 
+        // Check overlapping availability periods
         boolean conflict = availabilityRepository
                 .existsOverlappingAvailability(
                         trainerId,
@@ -72,6 +100,7 @@ public class TrainerAvailabilityService {
                     "Availability period overlaps with another");
         }
 
+        // Create and save availability
         TrainerAvailability availability =
                 new TrainerAvailability(
                         trainer,
@@ -83,7 +112,7 @@ public class TrainerAvailabilityService {
         return availabilityRepository.save(availability);
     }
 
-    // Get trainer's weekly schedule
+    // GET TRAINER AVAILABILITY
     @Transactional(readOnly = true)
     public List<TrainerAvailability> getTrainerAvailability(
             Long trainerId) {

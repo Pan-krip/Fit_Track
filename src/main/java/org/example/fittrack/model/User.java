@@ -10,14 +10,21 @@ public class User {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false)
+    @Column(name = "full_name", nullable = false)
     private String fullName;
 
     @Column(nullable = false, unique = true)
     private String email;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private Role role = Role.CLIENT;
+
+    // Password stored as a hash, never as plain text
+    @Column(name = "password_hash")
+    private String passwordHash;
+
     protected User() {
-        // για JPA
     }
 
     public User(String fullName, String email) {
@@ -37,13 +44,15 @@ public class User {
         return email;
     }
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 20)
-    private Role role = Role.CLIENT;
-
-
     public Role getRole() {
         return role;
     }
 
+    public String getPasswordHash() {
+        return passwordHash;
+    }
+
+    public void setPasswordHash(String passwordHash) {
+        this.passwordHash = passwordHash;
+    }
 }

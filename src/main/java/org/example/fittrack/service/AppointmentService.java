@@ -9,6 +9,7 @@ import org.example.fittrack.repository.AppointmentRepository;
 import org.example.fittrack.repository.TrainerAvailabilityRepository;
 import org.example.fittrack.repository.UserRepository;
 
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -40,13 +41,31 @@ public class AppointmentService {
             Long clientId,
             Long trainerId,
             LocalDateTime startsAt,
-            LocalDateTime endsAt) {
+            LocalDateTime endsAt,
+            String currentUserEmail) {
 
         // Check required fields
         if (clientId == null || trainerId == null
                 || startsAt == null || endsAt == null) {
+
             throw new IllegalArgumentException(
                     "All appointment fields are required");
+        }
+
+        // Find the authenticated user
+        User currentUser = userRepository
+                .findByEmailIgnoreCase(currentUserEmail)
+                .orElseThrow(() ->
+                        new AccessDeniedException(
+                                "Authenticated user not found")
+                );
+
+        // Only clients can book appointments for themselves
+        if (currentUser.getRole() != Role.CLIENT
+                || !currentUser.getId().equals(clientId)) {
+
+            throw new AccessDeniedException(
+                    "You can only book appointments for yourself");
         }
 
         // Validate appointment duration
@@ -126,11 +145,37 @@ public class AppointmentService {
         return appointmentRepository.save(appointment);
     }
 
-    // GET ALL APPOINTMENTS
+    // GET VISIBLE APPOINTMENTS
     @Transactional(readOnly = true)
-    public List<Appointment> getAllAppointments() {
-        return appointmentRepository.findAll()
-                .stream()
+    public List<Appointment> getVisibleAppointments(String email) {
+
+        // Find the authenticated user
+        User currentUser = userRepository
+                .findByEmailIgnoreCase(email)
+                .orElseThrow(() ->
+                        new AccessDeniedException(
+                                "Authenticated user not found")
+                );
+
+        List<Appointment> appointments;
+
+        // Admin can see all appointments
+        if (currentUser.getRole() == Role.ADMIN) {
+
+            appointments = appointmentRepository.findAll();
+
+        } else {
+
+            // Clients and trainers see only their appointments
+            appointments = appointmentRepository
+                    .findByClient_IdOrTrainer_Id(
+                            currentUser.getId(),
+                            currentUser.getId()
+                    );
+        }
+
+        // Sort chronologically
+        return appointments.stream()
                 .sorted(
                         Comparator.comparing(Appointment::getStartsAt)
                                 .thenComparing(Appointment::getId)
@@ -140,8 +185,19 @@ public class AppointmentService {
 
     // CANCEL APPOINTMENT
     @Transactional
-    public void cancelAppointment(Long appointmentId) {
+    public void cancelAppointment(
+            Long appointmentId,
+            String email) {
 
+        // Find the authenticated user
+        User currentUser = userRepository
+                .findByEmailIgnoreCase(email)
+                .orElseThrow(() ->
+                        new AccessDeniedException(
+                                "Authenticated user not found")
+                );
+
+        // Find appointment
         Appointment appointment = appointmentRepository
                 .findById(appointmentId)
                 .orElseThrow(() ->
@@ -149,13 +205,28 @@ public class AppointmentService {
                                 "Appointment not found")
                 );
 
+        // Check ownership
+        boolean isAdmin = currentUser.getRole() == Role.ADMIN;
+
+        boolean isClient = appointment.getClient()
+                .getId().equals(currentUser.getId());
+
+        boolean isTrainer = appointment.getTrainer()
+                .getId().equals(currentUser.getId());
+
+        if (!isAdmin && !isClient && !isTrainer) {
+            throw new AccessDeniedException(
+                    "You cannot cancel this appointment");
+        }
+
+        // Prevent cancelling twice
         if (appointment.getStatus() == AppointmentStatus.CANCELLED) {
             throw new IllegalStateException(
                     "Appointment is already cancelled");
         }
 
-        // Hibernate automatically saves the status change
-        // at the end of the transaction (dirty checking)
+        // Change status to CANCELLED
+        // Hibernate persists the change automatically
         appointment.cancel();
     }
 }

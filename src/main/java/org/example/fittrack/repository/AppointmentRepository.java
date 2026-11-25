@@ -34,4 +34,12 @@ public interface AppointmentRepository
     @Override
     @EntityGraph(attributePaths = {"client", "trainer"})
     List<Appointment> findAll();
+
+    // Find appointments belonging to a client or trainer
+    @EntityGraph(attributePaths = {"client", "trainer"})
+    List<Appointment> findByClient_IdOrTrainer_Id(
+            Long clientId,
+            Long trainerId
+    );
+
 }

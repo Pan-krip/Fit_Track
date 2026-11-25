@@ -1,11 +1,16 @@
 package org.example.fittrack.controller;
 
 import org.example.fittrack.model.Appointment;
+import org.example.fittrack.model.AppointmentStatus;
 import org.example.fittrack.service.AppointmentService;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
+
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -28,7 +33,8 @@ public class AppointmentController {
     // CREATE APPOINTMENT
     @PostMapping
     public ResponseEntity<AppointmentResponse> createAppointment(
-            @RequestBody CreateAppointmentRequest request) {
+            @RequestBody CreateAppointmentRequest request,
+            Authentication authentication) {
 
         try {
             Appointment appointment =
@@ -36,12 +42,20 @@ public class AppointmentController {
                             request.clientId(),
                             request.trainerId(),
                             request.startsAt(),
-                            request.endsAt()
+                            request.endsAt(),
+                            authentication.getName()
                     );
 
             return ResponseEntity
                     .status(HttpStatus.CREATED)
                     .body(toResponse(appointment));
+
+        } catch (AccessDeniedException ex) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    ex.getMessage(),
+                    ex
+            );
 
         } catch (IllegalArgumentException ex) {
             throw new ResponseStatusException(
@@ -61,11 +75,13 @@ public class AppointmentController {
         }
     }
 
-    // GET ALL APPOINTMENTS
+    // GET VISIBLE APPOINTMENTS
     @GetMapping
-    public List<AppointmentResponse> getAllAppointments() {
+    public List<AppointmentResponse> getAllAppointments(
+            Authentication authentication) {
 
-        return appointmentService.getAllAppointments()
+        return appointmentService
+                .getVisibleAppointments(authentication.getName())
                 .stream()
                 .map(this::toResponse)
                 .toList();
@@ -74,14 +90,26 @@ public class AppointmentController {
     // CANCEL APPOINTMENT
     @PatchMapping("/{id}/cancel")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void cancelAppointment(@PathVariable Long id) {
+    public void cancelAppointment(
+            @PathVariable Long id,
+            Authentication authentication) {
 
         try {
-            appointmentService.cancelAppointment(id);
+            appointmentService.cancelAppointment(
+                    id,
+                    authentication.getName()
+            );
 
         } catch (NoSuchElementException ex) {
             throw new ResponseStatusException(
                     HttpStatus.NOT_FOUND,
+                    ex.getMessage(),
+                    ex
+            );
+
+        } catch (AccessDeniedException ex) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
                     ex.getMessage(),
                     ex
             );
@@ -95,8 +123,9 @@ public class AppointmentController {
         }
     }
 
-    // Convert entity to API response
-    private AppointmentResponse toResponse(Appointment appointment) {
+    // CONVERT ENTITY TO RESPONSE
+    private AppointmentResponse toResponse(
+            Appointment appointment) {
 
         return new AppointmentResponse(
                 appointment.getId(),
@@ -108,7 +137,7 @@ public class AppointmentController {
         );
     }
 
-    // Request data
+    // REQUEST BODY
     public record CreateAppointmentRequest(
             Long clientId,
             Long trainerId,
@@ -116,13 +145,13 @@ public class AppointmentController {
             LocalDateTime endsAt
     ) {}
 
-    // Response data
+    // RESPONSE BODY
     public record AppointmentResponse(
             Long id,
             Long clientId,
             Long trainerId,
             LocalDateTime startsAt,
             LocalDateTime endsAt,
-            org.example.fittrack.model.AppointmentStatus status
+            AppointmentStatus status
     ) {}
 }
