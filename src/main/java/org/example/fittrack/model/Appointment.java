@@ -56,5 +56,19 @@ public class Appointment {
     public LocalDateTime getEndsAt() {
         return endsAt;
     }
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false, length = 20)
+    private AppointmentStatus status = AppointmentStatus.BOOKED;
+
+    public AppointmentStatus getStatus() {
+        return status;
+    }
+
+    public void cancel() {
+        this.status = AppointmentStatus.CANCELLED;
+    }
+
+
 }
 

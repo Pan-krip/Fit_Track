@@ -1,8 +1,12 @@
 package org.example.fittrack.repository;
 
 import org.example.fittrack.model.Appointment;
+import org.example.fittrack.model.AppointmentStatus;
+
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -10,14 +14,23 @@ import java.util.List;
 public interface AppointmentRepository
         extends JpaRepository<Appointment, Long> {
 
-    // Η προηγούμενη μέθοδός μας
-    boolean existsByTrainer_IdAndStartsAtLessThanAndEndsAtGreaterThan(
-            Long trainerId,
-            LocalDateTime endsAt,
-            LocalDateTime startsAt
+    // Check for overlapping active appointments
+    @Query("""
+        SELECT CASE WHEN COUNT(a) > 0 THEN true ELSE false END
+        FROM Appointment a
+        WHERE a.trainer.id = :trainerId
+          AND a.status = :status
+          AND a.startsAt < :endsAt
+          AND a.endsAt > :startsAt
+        """)
+    boolean existsOverlappingAppointment(
+            @Param("trainerId") Long trainerId,
+            @Param("status") AppointmentStatus status,
+            @Param("startsAt") LocalDateTime startsAt,
+            @Param("endsAt") LocalDateTime endsAt
     );
 
-    // Η νέα μέθοδος που προσθέτουμε
+    // Load appointments together with their clients and trainers
     @Override
     @EntityGraph(attributePaths = {"client", "trainer"})
     List<Appointment> findAll();
