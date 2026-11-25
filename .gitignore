@@ -39,3 +39,6 @@ build/
 
 ### Environment Variables ###
 .env
+
+# IntelliJ IDEA
+.idea/
