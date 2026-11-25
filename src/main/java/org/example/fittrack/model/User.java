@@ -36,4 +36,14 @@ public class User {
     public String getEmail() {
         return email;
     }
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private Role role = Role.CLIENT;
+
+
+    public Role getRole() {
+        return role;
+    }
+
 }
