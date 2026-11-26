@@ -17,9 +17,20 @@ import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+
+
 @RestController
 @RequestMapping("/api/auth")
+@Tag(
+        name = "Authentication",
+        description = "User registration and JWT authentication"
+)
 public class AuthController {
+
 
     private final RegistrationService registrationService;
     private final AuthenticationManager authenticationManager;
@@ -37,6 +48,14 @@ public class AuthController {
         this.userRepository = userRepository;
         this.jwtService = jwtService;
     }
+
+    @Operation(
+            summary = "Register a new client",
+            description = """
+                Creates new FitTrack user acc
+                New users receive the CLIENT role by default.
+                """
+    )
 
     // REGISTER
     @PostMapping("/register")
@@ -76,6 +95,24 @@ public class AuthController {
         }
     }
 
+    @Operation(
+            summary = "Login and obtain JWT",
+            description = """
+                Authenticates a user using email and password.
+                On successful authentication, returns a JWT
+                access token valid for one hour.
+                """
+    )
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "Login successful - JWT returned"
+            ),
+            @ApiResponse(
+                    responseCode = "401",
+                    description = "Invalid email or password"
+            )
+    })
     // LOGIN AND GENERATE JWT
     @PostMapping("/login")
     public LoginResponse login(

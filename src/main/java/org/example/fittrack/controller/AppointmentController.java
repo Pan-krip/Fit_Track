@@ -4,6 +4,16 @@ import org.example.fittrack.model.Appointment;
 import org.example.fittrack.model.AppointmentStatus;
 import org.example.fittrack.service.AppointmentService;
 
+// Swagger / OpenAPI
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -20,6 +30,11 @@ import java.util.NoSuchElementException;
 
 @RestController
 @RequestMapping("/api/appointments")
+@Tag(
+        name = "Appointments",
+        description = "Create, view and cancel trainer appointments"
+)
+@SecurityRequirement(name = "bearerAuth")
 public class AppointmentController {
 
     private final AppointmentService appointmentService;
@@ -31,6 +46,46 @@ public class AppointmentController {
     }
 
     // CREATE APPOINTMENT
+    @Operation(
+            summary = "Create an appointment",
+            description = """
+                    Allows an authenticated CLIENT to book
+                    an available time slot with a TRAINER.
+
+                    The client can only book for themselves.
+                    The selected time must be covered by the
+                    trainer's availability and must not overlap
+                    another active appointment.
+                    """
+    )
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "201",
+                    description = "Appointment created successfully",
+                    content = @Content(
+                            mediaType = "application/json",
+                            schema = @Schema(
+                                    implementation = AppointmentResponse.class
+                            )
+                    )
+            ),
+            @ApiResponse(
+                    responseCode = "400",
+                    description = "Invalid appointment details"
+            ),
+            @ApiResponse(
+                    responseCode = "401",
+                    description = "Missing or invalid JWT"
+            ),
+            @ApiResponse(
+                    responseCode = "403",
+                    description = "Client is not allowed to book for another user"
+            ),
+            @ApiResponse(
+                    responseCode = "409",
+                    description = "Appointment slot is unavailable"
+            )
+    })
     @PostMapping
     public ResponseEntity<AppointmentResponse> createAppointment(
             @RequestBody CreateAppointmentRequest request,
@@ -76,6 +131,39 @@ public class AppointmentController {
     }
 
     // GET VISIBLE APPOINTMENTS
+    @Operation(
+            summary = "Get visible appointments",
+            description = """
+                    Returns appointments accessible to the
+                    authenticated user.
+
+                    CLIENT users see their own appointments.
+                    TRAINER users see appointments assigned to them.
+                    ADMIN users can view all appointments.
+                    """
+    )
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "200",
+                    description = "Appointments retrieved successfully",
+                    content = @Content(
+                            mediaType = "application/json",
+                            array = @ArraySchema(
+                                    schema = @Schema(
+                                            implementation = AppointmentResponse.class
+                                    )
+                            )
+                    )
+            ),
+            @ApiResponse(
+                    responseCode = "401",
+                    description = "Missing or invalid JWT"
+            ),
+            @ApiResponse(
+                    responseCode = "403",
+                    description = "Access denied"
+            )
+    })
     @GetMapping
     public List<AppointmentResponse> getAllAppointments(
             Authentication authentication) {
@@ -88,6 +176,40 @@ public class AppointmentController {
     }
 
     // CANCEL APPOINTMENT
+    @Operation(
+            summary = "Cancel an appointment",
+            description = """
+                    Cancels an existing appointment.
+
+                    Only the appointment's CLIENT, assigned
+                    TRAINER or an ADMIN can cancel it.
+
+                    An already cancelled appointment cannot
+                    be cancelled again.
+                    """
+    )
+    @ApiResponses({
+            @ApiResponse(
+                    responseCode = "204",
+                    description = "Appointment cancelled successfully"
+            ),
+            @ApiResponse(
+                    responseCode = "401",
+                    description = "Missing or invalid JWT"
+            ),
+            @ApiResponse(
+                    responseCode = "403",
+                    description = "User cannot cancel this appointment"
+            ),
+            @ApiResponse(
+                    responseCode = "404",
+                    description = "Appointment not found"
+            ),
+            @ApiResponse(
+                    responseCode = "409",
+                    description = "Appointment is already cancelled"
+            )
+    })
     @PatchMapping("/{id}/cancel")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void cancelAppointment(
@@ -123,7 +245,7 @@ public class AppointmentController {
         }
     }
 
-    // CONVERT ENTITY TO RESPONSE
+    // ENTITY TO DTO
     private AppointmentResponse toResponse(
             Appointment appointment) {
 
@@ -137,21 +259,48 @@ public class AppointmentController {
         );
     }
 
-    // REQUEST BODY
+    // CREATE REQUEST DTO
+    @Schema(description = "Data required to book a trainer appointment")
     public record CreateAppointmentRequest(
+
+            @Schema(description = "ID of the booking client", example = "3")
             Long clientId,
+
+            @Schema(description = "ID of the selected trainer", example = "2")
             Long trainerId,
+
+            @Schema(description = "Appointment starting date and time",
+                    example = "2026-11-28T14:00:00")
             LocalDateTime startsAt,
+
+            @Schema(description = "Appointment ending date and time",
+                    example = "2026-11-28T15:00:00")
             LocalDateTime endsAt
     ) {}
 
-    // RESPONSE BODY
+    // RESPONSE DTO
+    @Schema(description = "Appointment information returned by the API")
     public record AppointmentResponse(
+
+            @Schema(description = "Appointment ID", example = "5")
             Long id,
+
+            @Schema(description = "Client ID", example = "3")
             Long clientId,
+
+            @Schema(description = "Trainer ID", example = "2")
             Long trainerId,
+
+            @Schema(description = "Starting date and time",
+                    example = "2026-11-28T14:00:00")
             LocalDateTime startsAt,
+
+            @Schema(description = "Ending date and time",
+                    example = "2026-11-28T15:00:00")
             LocalDateTime endsAt,
+
+            @Schema(description = "Current appointment status",
+                    example = "BOOKED")
             AppointmentStatus status
     ) {}
 }
